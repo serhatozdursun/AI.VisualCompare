@@ -1,0 +1,63 @@
+# === General ===
+.DS_Store
+.idea/
+*.swp
+*.swo
+*.bak
+*.tmp
+
+# === Node/TypeScript ===
+# Node modules & build outputs
+image-compare-ui/node_modules/
+image-compare-ui/dist/
+image-compare-ui/build/
+image-compare-ui/lib/
+image-compare-ui/.vite/
+
+# Cache & logs
+image-compare-ui/.eslintcache
+image-compare-ui/.parcel-cache/
+image-compare-ui/.turbo/
+image-compare-ui/.yarn/cache/
+image-compare-ui/.yarn/unplugged/
+image-compare-ui/.yarn/build-state.yml
+image-compare-ui/.yarn/install-state.gz
+
+# Vite specific
+image-compare-ui/.vite/
+
+# Misc
+image-compare-ui/coverage/
+image-compare-ui/*.tsbuildinfo
+
+# === Python ===
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+backend/env/
+backend/venv/
+backend/.env
+backend/.venv
+backend/.pytest_cache/
+backend/.mypy_cache/
+backend/.coverage
+backend/coverage.xml
+backend/htmlcov/
+backend/.cache/
+backend/.vscode/
+
+# === Virtual Environment (root level if any) ===
+env/
+venv/
+.venv/
+
+# === VSCode ===
+.vscode/
+
+# === Logs ===
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+node_modules/

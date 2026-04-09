@@ -1,0 +1,327 @@
+import React, { useState, useCallback } from 'react';
+import axios, { AxiosError } from 'axios';
+import ReactMarkdown from 'react-markdown';
+
+interface ComparisonResult {
+  summary: string;
+  model_used?: string;
+  tokens_used?: number;
+  base_image?: string;
+  comparison_image?: string;
+}
+
+interface ValidationError {
+  field: string;
+  message: string;
+}
+
+const API_URL = 'http://localhost:8000';
+
+const ImageUploader: React.FC = () => {
+  const [baseImage, setBaseImage] = useState<File | null>(null);
+  const [comparisonImage, setComparisonImage] = useState<File | null>(null);
+  const [result, setResult] = useState<ComparisonResult | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
+  const [userInstructions, setUserInstructions] = useState<string>('');
+
+  // File validation constants
+  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+  const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+
+  const validateFile = useCallback((file: File, fieldName: string): ValidationError | null => {
+    // Check file type
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      return {
+        field: fieldName,
+        message: `Invalid file type. Allowed types: ${ALLOWED_TYPES.join(', ')}`
+      };
+    }
+
+    // Check file size
+    if (file.size > MAX_FILE_SIZE) {
+      return {
+        field: fieldName,
+        message: `File size too large. Maximum size: ${MAX_FILE_SIZE / (1024 * 1024)}MB`
+      };
+    }
+
+    // Check if file is empty
+    if (file.size === 0) {
+      return {
+        field: fieldName,
+        message: 'File is empty'
+      };
+    }
+
+    return null;
+  }, []);
+
+  const handleFileChange = useCallback((event: React.ChangeEvent<HTMLInputElement>, fieldName: string) => {
+    const file = event.target.files?.[0] || null;
+    setError(null);
+    setValidationErrors([]);
+
+    if (file) {
+      const validationError = validateFile(file, fieldName);
+      if (validationError) {
+        setValidationErrors([validationError]);
+        return;
+      }
+    }
+
+    if (fieldName === 'base') {
+      setBaseImage(file);
+    } else {
+      setComparisonImage(file);
+    }
+  }, [validateFile]);
+
+  const validateForm = useCallback((): boolean => {
+    const errors: ValidationError[] = [];
+
+    if (!baseImage) {
+      errors.push({ field: 'base', message: 'Base image is required' });
+    }
+
+    if (!comparisonImage) {
+      errors.push({ field: 'comparison', message: 'Comparison image is required' });
+    }
+
+    setValidationErrors(errors);
+    return errors.length === 0;
+  }, [baseImage, comparisonImage]);
+
+  const getErrorMessage = useCallback((error: AxiosError): string => {
+    if (error.response) {
+      const status = error.response.status;
+      const data = error.response.data as any;
+
+      switch (status) {
+        case 400:
+          return data?.detail || 'Invalid request. Please check your files.';
+        case 401:
+          return 'Unauthorized. Please check your API configuration.';
+        case 402:
+          return 'API quota exceeded. Please check your OpenAI account.';
+        case 429:
+          return 'Rate limit exceeded. Please try again later.';
+        case 500:
+          return data?.detail || 'Server error. Please try again.';
+        case 504:
+          return 'Request timed out. Please try again.';
+        default:
+          return data?.detail || `Error ${status}: ${error.message}`;
+      }
+    } else if (error.request) {
+      return 'Network error. Please check your connection and try again.';
+    } else {
+      return error.message || 'An unexpected error occurred.';
+    }
+  }, []);
+
+  const handleSubmit = async () => {
+    if (!validateForm()) {
+      return;
+    }
+
+    if (!baseImage || !comparisonImage) {
+      setError('Please select both images');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('base', baseImage);
+    formData.append('comparison', comparisonImage);
+    if (userInstructions.trim()) {
+      formData.append('instructions', userInstructions.trim());
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      setResult(null);
+      setValidationErrors([]);
+
+      const response = await axios.post<ComparisonResult>(
+        `${API_URL}/compare`, 
+        formData, 
+        {
+          headers: { 
+            'Content-Type': 'multipart/form-data' 
+          },
+          timeout: 120000 // 2 minutes timeout
+        }
+      );
+
+      setResult(response.data);
+    } catch (error) {
+      console.error('Comparison error:', error);
+      
+      if (axios.isAxiosError(error)) {
+        setError(getErrorMessage(error));
+      } else {
+        setError('An unexpected error occurred. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = () => {
+    setBaseImage(null);
+    setComparisonImage(null);
+    setResult(null);
+    setError(null);
+    setValidationErrors([]);
+    setUserInstructions('');
+    // Reset file inputs
+    const fileInputs = document.querySelectorAll('input[type="file"]') as NodeListOf<HTMLInputElement>;
+    fileInputs.forEach(input => input.value = '');
+  };
+
+  const getFieldError = (fieldName: string): string | null => {
+    const error = validationErrors.find(err => err.field === fieldName);
+    return error?.message || null;
+  };
+
+  return (
+    <div className="image-uploader">
+      <h2>AI-Powered Image Comparison</h2>
+      
+      {/* File Upload Section */}
+      <div className="upload-section">
+        <div className="file-input-group">
+          <label htmlFor="base-image">Base Image:</label>
+          <input
+            id="base-image"
+            type="file"
+            accept="image/*"
+            onChange={(e) => handleFileChange(e, 'base')}
+            disabled={loading}
+          />
+          {baseImage && (
+            <div className="file-info">
+              ✓ {baseImage.name} ({(baseImage.size / 1024 / 1024).toFixed(2)}MB)
+            </div>
+          )}
+          {getFieldError('base') && (
+            <div className="error-message">⚠️ {getFieldError('base')}</div>
+          )}
+        </div>
+
+        <div className="file-input-group">
+          <label htmlFor="comparison-image">Comparison Image:</label>
+          <input
+            id="comparison-image"
+            type="file"
+            accept="image/*"
+            onChange={(e) => handleFileChange(e, 'comparison')}
+            disabled={loading}
+          />
+          {comparisonImage && (
+            <div className="file-info">
+              ✓ {comparisonImage.name} ({(comparisonImage.size / 1024 / 1024).toFixed(2)}MB)
+            </div>
+          )}
+          {getFieldError('comparison') && (
+            <div className="error-message">⚠️ {getFieldError('comparison')}</div>
+          )}
+        </div>
+      </div>
+
+      {/* Optional Instructions for AI */}
+      <div className="instructions-group" style={{ marginBottom: '1.5rem', textAlign: 'left' }}>
+        <label htmlFor="ai-instructions" style={{ fontWeight: 600, color: '#555', display: 'block', marginBottom: '0.5rem' }}>
+          Optional instructions for the AI (e.g., highlight only specific UI elements, ignore certain sections, etc.)
+        </label>
+        <textarea
+          id="ai-instructions"
+          value={userInstructions}
+          onChange={e => setUserInstructions(e.target.value)}
+          rows={3}
+          style={{ width: '100%', borderRadius: 8, border: '2px solid #e1e5e9', padding: '0.75rem', fontSize: '1rem', resize: 'vertical' }}
+          placeholder="Add any special instructions for the AI here (optional)"
+          disabled={loading}
+        />
+      </div>
+
+      {/* Action Buttons */}
+      <div className="action-buttons">
+        <button 
+          onClick={handleSubmit} 
+          disabled={loading || !baseImage || !comparisonImage || validationErrors.length > 0}
+          className="compare-button"
+        >
+          {loading ? '🔄 Comparing...' : '🔍 Compare Images'}
+        </button>
+        
+        <button 
+          onClick={handleReset} 
+          disabled={loading}
+          className="reset-button"
+        >
+          🗑️ Reset
+        </button>
+      </div>
+
+      {/* Loading State */}
+      {loading && (
+        <div className="loading-state">
+          <div className="spinner">🔄</div>
+          <p>Analyzing images with AI... This may take a few moments.</p>
+        </div>
+      )}
+
+      {/* Error Display */}
+      {error && (
+        <div className="error-display">
+          <h3>❌ Error</h3>
+          <p>{error}</p>
+          <button onClick={() => setError(null)} className="dismiss-button">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Results Display */}
+      {result && (
+        <div className="results-display">
+          <h3>📊 Comparison Results</h3>
+          
+          <div className="result-meta">
+            <p><strong>Model:</strong> {result.model_used || 'Unknown'}</p>
+            {result.tokens_used && (
+              <p><strong>Tokens Used:</strong> {result.tokens_used}</p>
+            )}
+            <p><strong>Base Image:</strong> {result.base_image}</p>
+            <p><strong>Comparison Image:</strong> {result.comparison_image}</p>
+          </div>
+          
+          <div className="result-summary">
+            <h4>AI Analysis:</h4>
+            <div className="summary-content">
+              <ReactMarkdown>{result.summary}</ReactMarkdown>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Help Text */}
+      <div className="help-text">
+        <h4>💡 Tips:</h4>
+        <ul>
+          <li>Supported formats: JPEG, PNG, GIF, WebP</li>
+          <li>Maximum file size: 10MB per image</li>
+          <li>The AI will ignore: product names, prices, quantities, phone time, network status</li>
+          <li>Focus on: layout changes, UI elements, colors, buttons, navigation</li>
+          <li>Bold text formatting (**text**) will be preserved in results</li>
+          <li>You can add custom instructions above to further guide the AI</li>
+        </ul>
+      </div>
+    </div>
+  );
+};
+
+export default ImageUploader;
