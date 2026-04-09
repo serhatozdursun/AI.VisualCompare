@@ -1,0 +1,14 @@
+fastapi==0.115.0
+uvicorn[standard]==0.44.0
+opencv-python-headless==4.13.0.92
+numpy==2.4.4
+scikit-image==0.26.0
+pillow==12.2.0
+python-multipart==0.0.24
+openai==2.30.0
+python-dotenv==1.2.2
+pydantic==2.12.5
+google-generativeai==0.8.6
+requests==2.33.1
+ruff==0.11.2
+black==25.1.0
